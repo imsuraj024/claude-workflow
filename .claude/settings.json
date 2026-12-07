@@ -1,0 +1,30 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(az boards)",
+      "Bash(az boards *)",
+      "Bash(az rest)",
+      "Bash(az rest *)",
+      "Bash(az devops)",
+      "Bash(az devops *)",
+      "Bash(git push)",
+      "Bash(git push *)",
+      "Bash(git commit)",
+      "Bash(git commit *)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}\"/harness/guard-sql.mjs",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

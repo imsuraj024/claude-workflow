@@ -1,0 +1,14 @@
+Weekly active users by plan, last 12 weeks
+
+Four things need you
+
+  1  The Team plan loses 14% of its rows after joining accounts.
+     accounts has duplicate ids for 31 plans. Query 03 needs your decision.
+  2  Team plan share was not confirmed: check q2-team failed.
+  3  Week of Oct 6 total was not confirmed: check q3-oct is missing.
+  4  Check baseline is not configured.
+
+1 of 3 numbers were recomputed from scratch and confirmed.
+
+Would log  14 min to #4182 as Claude (dry run).
+Packet  runs/20261205-101500-4182/packet.md

@@ -1,0 +1,7 @@
+{
+  "title": "Weekly active users by plan, last 12 weeks",
+  "numbers": [
+    { "label": "Total weekly active users", "value": "48210", "checkId": "q1-total" }
+  ],
+  "needsYou": []
+}

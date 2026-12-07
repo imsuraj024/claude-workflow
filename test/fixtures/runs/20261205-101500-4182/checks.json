@@ -1,0 +1,4 @@
+[
+  { "id": "q1-total", "command": "node -e \"process.stdout.write('48210'); process.exit(0)\"" },
+  { "id": "q2-team", "command": "node -e \"process.exit(1)\"" }
+]

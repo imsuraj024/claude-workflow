@@ -1,0 +1,13 @@
+{
+  "title": "Weekly active users by plan, last 12 weeks",
+  "numbers": [
+    { "label": "Total weekly active users", "value": "48210", "checkId": "q1-total" },
+    { "label": "Team plan share", "value": "18%", "checkId": "q2-team" }
+  ],
+  "needsYou": [
+    {
+      "summary": "The Team plan loses 14% of its rows after joining accounts.",
+      "detail": "accounts has duplicate ids for 31 plans. Query 03 needs your decision."
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "azure": {
+    "organizationUrl": "<<AZURE_ORG_URL>>",
+    "project": "<<AZURE_PROJECT>>",
+    "mode": "dry-run",
+    "target": "child-task",
+    "childTaskTitle": "Claude: {lane} for #{workItem}",
+    "tag": "claude-assisted",
+    "taskFields": {},
+    "timeLog": {
+      "enabled": false,
+      "type": "<<TIME_LOG_TYPE>>"
+    }
+  },
+  "data": {
+    "bigquery": {
+      "project": "<<BIGQUERY_PROJECT>>",
+      "datasets": [
+        "<<BIGQUERY_DATASET>>"
+      ],
+      "maxBytesBilled": "<<MAX_BYTES_BILLED>>"
+    },
+    "postgres": {
+      "urlEnvVar": "<<PG_READONLY_URL_ENV_VAR>>"
+    }
+  },
+  "checks": {
+    "required": [
+      {
+        "id": "baseline",
+        "command": "<<BASELINE_CHECK_COMMAND>>"
+      }
+    ]
+  },
+  "triage": {
+    "small": "<<SMALL_TASK_DEFINITION>>",
+    "medium": "<<MEDIUM_TASK_DEFINITION>>",
+    "large": "<<LARGE_TASK_DEFINITION>>"
+  },
+  "terminal": {
+    "maxColumns": 78
+  },
+  "time": {
+    "roundUpToMinutes": 1
+  }
+}
