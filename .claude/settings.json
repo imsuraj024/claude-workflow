@@ -1,10 +1,6 @@
 {
   "permissions": {
     "deny": [
-      "Bash(az boards)",
-      "Bash(az boards *)",
-      "Bash(az rest)",
-      "Bash(az rest *)",
       "Bash(az devops)",
       "Bash(az devops *)",
       "Bash(git push)",

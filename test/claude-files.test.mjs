@@ -84,9 +84,11 @@ test('settings register the SQL guard and deny direct Azure and git writes', () 
   assert.equal(entry.hooks[0].type, 'command');
   assert.match(entry.hooks[0].command, /harness\/guard-sql\.mjs/);
   assert.ok(existsSync(join(ROOT, 'harness/guard-sql.mjs')));
-  for (const rule of ['Bash(az boards *)', 'Bash(az rest *)', 'Bash(az devops *)', 'Bash(git push *)', 'Bash(git commit *)']) {
+  for (const rule of ['Bash(az devops *)', 'Bash(git push *)', 'Bash(git commit *)']) {
     assert.ok(settings.permissions.deny.includes(rule), rule);
   }
+  // az boards and az rest are allowed on purpose (engineer, 2026-12-14): work items and Time Log entries.
+  for (const rule of ['Bash(az boards *)', 'Bash(az rest *)']) assert.ok(!settings.permissions.deny.includes(rule), rule);
 });
 
 test('CLAUDE.md stays under 40 lines', () => {

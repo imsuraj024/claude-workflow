@@ -43,9 +43,12 @@ is gitignored and never leaves the machine:
 |---|---|
 | `config/workflow.config.json` | Azure organization and project, data projects, checks, triage |
 | `config/dictionary/` | Table and metric definitions, the generated catalog |
-| `docs/validation/`, `docs/validation-log.md` | Queries, results and their log |
-| `docs/sources/`, `docs/ASSUMPTIONS.md` | Notes on company sources and settings |
-| `runs/` | Every run's work, evidence and review |
+| `docs/local/` | One ignored folder for the local notes in the next three rows |
+| `docs/local/validation/<topic>/`, `docs/local/validation-log.md` | Queries, results and their log |
+| `docs/local/sources/`, `docs/local/ASSUMPTIONS.md` | Notes on company sources and settings |
+| `docs/local/investigations/` | Work done outside a /task run |
+| `docs/benchmark.md`, `docs/bench/` | Benchmark targets and baseline; benchmark cases and answers |
+| `runs/` | Every run's work, evidence and review; only `harness/new-run.mjs` creates folders here |
 | `CLAUDE.local.md`, `.claude/settings.local.json` | Personal instructions and settings |
 | `.env*` | Secrets, if any; prefer `az login` and a `~/.pgpass` file |
 
@@ -76,7 +79,8 @@ your definitions on another machine.
 5. Logged: `harness/azure-log.mjs` logs measured Claude time on a child task,
    once per run id. If `azure.timeLog` is enabled, it also adds a Time Log
    entry on that child task. It is a dry run unless `azure.mode` is `"apply"`
-   or `--apply` is passed.
+   or `--apply` is passed. It sets `finishedAt` in `run.json` when it is still
+   empty, and never changes a value already set.
 
 ## Harness
 
@@ -99,10 +103,16 @@ unique, and adds it only when you choose "Add to dictionary". Rerun the catalog
 when tables change.
 
 `harness/guard-sql.mjs` is a PreToolUse hook on Bash, registered in
-`.claude/settings.json`. It blocks psql, bq, sqlcmd, mysql and pg_dump commands
-that could write. The same settings deny `az boards`, `az rest`, `az devops`,
-`git push` and `git commit` to the Bash tool, so Azure writes in this project
-go only through `harness/azure-log.mjs`.
+`.claude/settings.json`. It blocks every psql, bq, sqlcmd, mysql,
+mariadb, mysqladmin, mysqlimport, pg_dump and pg_restore command that is not
+exactly one of the three read-only shapes in `.claude/agents/data-fetcher.md`,
+whose SQL must be one SELECT or WITH statement. To search for these words,
+use the Grep tool. Checks from `runs/<id>/checks.json` are held to the same
+rules and may not call az or git; `checks.required` runs as written. The same
+settings deny `az devops`, `git push` and `git commit` to the Bash tool.
+`az boards` and `az rest` are allowed so Claude can read and write work items
+and Time Log entries when the engineer asks; run time still goes through
+`harness/azure-log.mjs`.
 
 `azure.taskFields` lists fields a new child task needs beyond its title, for
 projects that require them. Each value is fixed text, `{startedAt}`,

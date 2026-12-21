@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { ROOT, loadConfig, isPlaceholder, runDir, readJson, writeJson, fail } from './lib/config.mjs';
-import { isBlocked, MESSAGE } from './guard-sql.mjs';
+import { isBlocked, hasToken, MESSAGE } from './guard-sql.mjs';
 
 export const TIMEOUT_MS = 120_000;
 
@@ -14,17 +14,27 @@ export function collectChecks(dir, config) {
   const required = config.checks?.required ?? [];
   const own = readJson(join(dir, 'checks.json'), []);
   if (!Array.isArray(own)) throw new Error('checks.json must be a list of {id, command}.');
-  return [...required, ...own];
+  const all = [...required, ...own];
+  const ids = new Set();
+  for (const id of all.map((c) => c?.id).filter((i) => typeof i === 'string')) {
+    if (ids.has(id)) throw new Error(`checks.json has duplicate id ${id}. Give each check its own id.`);
+    ids.add(id);
+  }
+  return all;
 }
 
-export function runOne(check, dir, timeoutMs = TIMEOUT_MS) {
+// Entries from config checks.required are the engineer's and run as written; checks.json entries are not.
+export function runOne(check, dir, timeoutMs = TIMEOUT_MS, trusted = false) {
   const { id, command } = check ?? {};
   if (typeof id !== 'string' || !id || typeof command !== 'string' || !command.trim()) {
     return { id: String(id ?? ''), command: command ?? null, status: 'invalid' };
   }
   if (isPlaceholder(command)) return { id, status: 'not configured' };
-  // Checks run outside the Bash hook, so the same read-only rule is applied here.
-  if (isBlocked(command)) return { id, command, status: 'blocked', reason: MESSAGE };
+  // Checks run outside the Bash hook, so the same read-only rule is applied here, and az and git are refused.
+  if (!trusted) {
+    if (isBlocked(command)) return { id, command, status: 'blocked', reason: MESSAGE };
+    if (hasToken(command, ['az', 'git'])) return { id, command, status: 'blocked', reason: 'Blocked: checks never call az or git.' };
+  }
   const startedAt = new Date().toISOString();
   const t0 = process.hrtime.bigint();
   const r = spawnSync(command, {
@@ -48,11 +58,6 @@ export function runOne(check, dir, timeoutMs = TIMEOUT_MS) {
 
 // The gate opens only when there is at least one check and every check exited 0.
 export function gateOpen(evidence) {
-  const seen = new Set();
-  for (const e of evidence) {
-    if (seen.has(e.id)) return false;
-    seen.add(e.id);
-  }
   return evidence.length > 0 && evidence.every((e) => e.exitCode === 0);
 }
 
@@ -61,7 +66,7 @@ export function runChecks(id, { config = loadConfig(), timeoutMs } = {}) {
   if (!existsSync(join(dir, 'run.json'))) throw new Error(`Run ${id} was not found in runs/.`);
   // Clear old evidence first, so a broken checks.json cannot leave stale passes behind.
   writeJson(join(dir, 'evidence.json'), []);
-  const evidence = collectChecks(dir, config).map((c) => runOne(c, dir, timeoutMs));
+  const evidence = collectChecks(dir, config).map((c) => runOne(c, dir, timeoutMs, (config.checks?.required ?? []).includes(c)));
   writeJson(join(dir, 'evidence.json'), evidence);
   return { evidence, open: gateOpen(evidence) };
 }

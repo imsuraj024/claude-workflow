@@ -12,8 +12,8 @@ review; /log shows what went to Azure. Design: docs/design.md, never edited.
   Never say a check passed unless evidence.json shows exit code 0 for it.
 - Write only inside runs/ and docs/, plus config/dictionary/ rows the engineer
   has just confirmed.
-- Azure writes go only through harness/azure-log.mjs. Never pass --apply; the
-  engineer sets azure.mode. Never commit or push.
+- Run time goes through harness/azure-log.mjs; never --apply, the engineer
+  sets azure.mode. Work items and Time Log: az when asked. Never commit/push.
 - An unconfigured value is never treated as done: it becomes something that
   needs the engineer.
 

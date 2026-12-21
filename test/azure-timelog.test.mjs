@@ -56,6 +56,10 @@ function fakeAzure({ count = 31298, failTimeLog = false } = {}) {
       for (const kv of argv.slice(argv.indexOf('--fields') + 1, argv.indexOf('--org'))) t.fields[kv.split('=')[0]] = Number(kv.split('=')[1]);
       return ok(t);
     }
+    if (sub === 'work-item relation') {
+      tasks.get(Number(arg('--id'))).fields['System.Parent'] = Number(arg('--target-id'));
+      return ok({});
+    }
     return ok({});
   };
   return { exec, tasks, docs, steps };

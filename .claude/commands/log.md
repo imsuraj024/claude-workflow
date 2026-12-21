@@ -6,7 +6,9 @@ argument-hint: "[run id]"
 Run id: $ARGUMENTS
 
 1. If a run id was given, use it. Otherwise use the newest run: list the
-   folders in runs/ and take the last one in sorted order.
+   folders in runs/, keep only names shaped like a run id (8 digits, a dash,
+   6 digits, a dash, then the work item, as in 20261205-101500-4182), and
+   take the last one in sorted order. Ignore every other folder.
 2. Read runs/<id>/azure-log.json, written by harness/azure-log.mjs, and print
    it in this layout, left-aligned, with no other text:
 

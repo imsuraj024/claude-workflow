@@ -65,9 +65,7 @@ recomputed". Every error says what stopped and the one next step.
    runs/<id>/work/checker-report.md. It never edits and never sets a gate.
 
 8. Run the writer agent to write runs/<id>/findings.json and
-   runs/<id>/packet.md from templates/brief.md. Then set finishedAt in
-   runs/<id>/run.json to the current time in ISO 8601 and change nothing else
-   in that file.
+   runs/<id>/packet.md from templates/brief.md.
 
 9. Run node harness/azure-log.mjs --run <id> (never add --apply; the engineer
    sets azure.mode), then node harness/render-review.mjs --run <id>. Print

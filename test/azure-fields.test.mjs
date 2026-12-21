@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { taskFieldArgs, logRun } from '../harness/azure-log.mjs';
+import { logRun } from '../harness/azure-log.mjs';
+import { taskFieldArgs } from '../harness/lib/azure.mjs';
 import { loadConfig } from '../harness/lib/config.mjs';
 
 const UNCONFIGURED = new URL('./fixtures/workflow.config.unconfigured.json', import.meta.url).pathname;

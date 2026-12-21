@@ -31,7 +31,14 @@ Before any query
 
 Queries
 
-- SELECT only. The Bash hook harness/guard-sql.mjs blocks anything else.
+- SELECT only. The Bash hook harness/guard-sql.mjs blocks every database
+  command that is not exactly one of the shapes below, with single spaces and
+  in this flag order. Each may end with ` > runs/<id>/work/<file>.csv` (<id> is
+  the run id). The SQL starts with SELECT or WITH and has no quote or
+  backslash, so write string literals as $$x$$ in Postgres and "x" in BigQuery.
+  It may not contain insert, update, delete, drop, alter, truncate, create,
+  grant, revoke, merge, replace, call, execute, vacuum, reindex, copy, export,
+  load, into, dblink, setval or set_config, and has no ";" except one at the end.
 - Pass the SQL inline in the command so the hook can read it. Never run SQL
   from a file, a heredoc or $(...).
 - Never start the SQL with a "--" comment: bq reads a leading "--" as a flag
@@ -42,6 +49,9 @@ Queries
   --maximum_bytes_billed=<maxBytesBilled> --format=csv --max_rows=<n> '<SELECT>'
 - Postgres: PGOPTIONS='-c default_transaction_read_only=on' psql "$<urlEnvVar>"
   --no-psqlrc -v ON_ERROR_STOP=1 --csv -c '<SELECT>'
+- BigQuery listing: bq [--project_id=<project>] [--format=json|prettyjson]
+  ls|show|head [--max_results=<n>] [--n=<n>] <dataset.table>
+  (for ls, a dataset or `project:`)
 - Aggregate by default. Never save raw personal data such as names, emails,
   phone numbers or ids that identify a person; save masked samples only.
 - Never print environment variable values or connection URLs.
