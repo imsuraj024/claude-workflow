@@ -72,7 +72,23 @@ test('a placeholder command is "not configured", never passed', () => {
 
 test('no checks at all keeps the gate closed', () => {
   assert.equal(gateOpen([]), false);
-  assert.equal(gateOpen([{ id: 'a', exitCode: 0 }, { id: 'a', exitCode: 0 }]), false);
+});
+
+test('a duplicate id stops run-check, with an empty evidence.json', () => {
+  const { runs, configFile } = setup([{ id: 'a', command: pass }, { id: 'a', command: pass }]);
+  const r = cli(runs, configFile);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /duplicate id a/);
+  assert.deepEqual(JSON.parse(readFileSync(join(runs, ID, 'evidence.json'), 'utf8')), []);
+});
+
+test('a checks.json id that repeats a required id is rejected', () => {
+  const required = [{ id: 'baseline', command: pass }];
+  const { runs, configFile } = setup([{ id: 'baseline', command: pass }], required);
+  const r = cli(runs, configFile);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /duplicate id baseline/);
+  assert.deepEqual(JSON.parse(readFileSync(join(runs, ID, 'evidence.json'), 'utf8')), []);
 });
 
 test('a check that would write data is blocked, not run', () => {
@@ -81,6 +97,34 @@ test('a check that would write data is blocked, not run', () => {
   assert.equal(open, false);
   assert.equal(evidence[0].status, 'blocked');
   assert.equal(evidence[0].exitCode, undefined);
+});
+
+test('a check that calls az or git is blocked, not run, and the gate stays closed', () => {
+  const { config } = setup([
+    { id: 'az', command: 'az boards work-item show --id 1' },
+    { id: 'git', command: 'git status' },
+    { id: 'hidden', command: 'x=git; $x status' },
+    { id: 'ok', command: pass },
+  ]);
+  const { evidence, open } = runChecks(ID, { config });
+  assert.equal(open, false);
+  for (const i of [0, 1, 2]) {
+    assert.equal(evidence[i].status, 'blocked');
+    assert.equal(evidence[i].reason, 'Blocked: checks never call az or git.');
+    assert.equal(evidence[i].exitCode, undefined);
+  }
+  assert.equal(evidence[3].exitCode, 0);
+});
+
+test('a required check from config runs as written; the same command in checks.json is blocked', () => {
+  const cmd = 'git --version';
+  const { config } = setup([{ id: 'own', command: cmd }], [{ id: 'req', command: cmd }]);
+  const { evidence } = runChecks(ID, { config });
+  assert.equal(evidence[0].id, 'req');
+  assert.equal(evidence[0].exitCode, 0);
+  assert.equal(evidence[1].id, 'own');
+  assert.equal(evidence[1].status, 'blocked');
+  assert.equal(evidence[1].exitCode, undefined);
 });
 
 test('a check that runs too long is stopped and fails', () => {

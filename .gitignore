@@ -7,9 +7,13 @@ node_modules/
 # instructions never leave this machine. The repo ships examples instead.
 /config/workflow.config.json
 /config/dictionary/
+/docs/local/
+/docs/bench/
+# Older paths, kept so a stray write there is still ignored.
 /docs/validation/
 /docs/validation-log.md
 /docs/sources/
 /docs/ASSUMPTIONS.md
+/docs/benchmark.md
 CLAUDE.local.md
 .claude/settings.local.json

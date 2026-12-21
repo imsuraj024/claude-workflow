@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { measure, reduceRemaining, buildAzCommands, logRun, CW, RW } from '../harness/azure-log.mjs';
+import { logRun } from '../harness/azure-log.mjs';
+import { measure, reduceRemaining, buildAzCommands, CW, RW } from '../harness/lib/azure.mjs';
 import { loadConfig } from '../harness/lib/config.mjs';
 
 const UNCONFIGURED = new URL('./fixtures/workflow.config.unconfigured.json', import.meta.url).pathname;
@@ -25,9 +26,12 @@ function configured(overrides = {}) {
 }
 
 // A fake Azure Boards that answers the az commands buildAzCommands produces.
-function fakeAzure(tasks = new Map()) {
+function fakeAzure(tasks = new Map(), { failRelation = 0, failShowFor = null, showError = 'network' } = {}) {
   let nextId = 9001;
+  let relationFailures = failRelation;
   const calls = [];
+  // The parent link is a System.Parent field once the relation exists, as in Azure.
+  const fieldsOf = (t) => ({ ...t.fields, ...(t.parent ? { 'System.Parent': t.parent } : {}) });
   const exec = (argv, env) => {
     calls.push(argv);
     assert.equal(env.AZURE_DEVOPS_EXT_PAT, undefined);
@@ -35,13 +39,18 @@ function fakeAzure(tasks = new Map()) {
     const arg = (flag) => argv[argv.indexOf(flag) + 1];
     const ok = (data) => ({ status: 0, stdout: JSON.stringify(data), stderr: '' });
     if (sub.startsWith('query')) return ok([...tasks.values()].filter((t) => t.parent === 4182).map((t) => ({ id: t.id })));
-    if (sub === 'work-item show') return ok({ id: Number(arg('--id')), fields: tasks.get(Number(arg('--id'))).fields });
+    if (sub === 'work-item show') {
+      if (Number(arg('--id')) === failShowFor) return { status: 1, stdout: '', stderr: showError };
+      if (!tasks.has(Number(arg('--id')))) return { status: 1, stdout: '', stderr: `Work item ${arg('--id')} does not exist.` };
+      return ok({ id: Number(arg('--id')), fields: fieldsOf(tasks.get(Number(arg('--id')))) });
+    }
     if (sub === 'work-item create') {
       const t = { id: nextId++, parent: null, fields: { 'System.Description': arg('--description') } };
       tasks.set(t.id, t);
       return ok({ id: t.id, fields: t.fields });
     }
     if (sub === 'work-item relation') {
+      if (relationFailures > 0) { relationFailures -= 1; return { status: 1, stdout: '', stderr: 'link failed' }; }
       tasks.get(Number(arg('--id'))).parent = Number(arg('--target-id'));
       return ok({});
     }
@@ -110,7 +119,8 @@ test('a second run with the same run id plans no second write', () => {
   const before = az.calls.length;
   const second = logRun(ID, { config: configured(), apply: true, env: WITH_TOKEN, exec: az.exec });
   const later = az.calls.slice(before).map((a) => a[3] === 'show' ? 'show' : a[2] === 'query' ? 'find' : a[3]);
-  assert.deepEqual(later, ['find', 'show']);
+  // The previous task is read by id and found by its marker, so the search is not needed.
+  assert.deepEqual(later, ['show']);
   assert.equal(second.action, 'none');
   assert.equal(az.tasks.size, 1);
   assert.equal(az.tasks.get(second.taskId).fields[CW], 0.23);
@@ -151,4 +161,71 @@ test('az commands never touch Original Estimate or any state', () => {
   const all = buildAzCommands(plan).map((c) => c.argv.join(' '));
   assert.ok(all.every((c) => c.startsWith('az boards ')));
   assert.ok(all.every((c) => !/OriginalEstimate|System\.State|--state/.test(c)));
+});
+
+function readRun(runs) {
+  return JSON.parse(readFileSync(join(runs, ID, 'run.json'), 'utf8'));
+}
+
+test('a null finishedAt is stamped with an ISO time; a set one is never changed', () => {
+  const runs = setupRun();
+  const run = readRun(runs);
+  writeFileSync(join(runs, ID, 'run.json'), JSON.stringify({ ...run, finishedAt: null }));
+  logRun(ID, { config: loadConfig(UNCONFIGURED), env: WITH_TOKEN, exec: () => {} });
+  const stamped = readRun(runs).finishedAt;
+  assert.match(stamped, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+  assert.equal(new Date(stamped).toISOString(), stamped);
+  const kept = setupRun();
+  logRun(ID, { config: loadConfig(UNCONFIGURED), env: WITH_TOKEN, exec: () => {} });
+  assert.equal(readRun(kept).finishedAt, '2026-12-05T10:28:30.000Z');
+});
+
+test('a failed parent link, then a rerun: one task, linked once, hours added once', () => {
+  const runs = setupRun();
+  const az = fakeAzure(new Map(), { failRelation: 1 });
+  assert.throws(() => logRun(ID, { config: configured(), apply: true, env: WITH_TOKEN, exec: az.exec }), /az link failed/);
+  const failed = JSON.parse(readFileSync(join(runs, ID, 'azure-log.json'), 'utf8'));
+  assert.equal(failed.taskId, 9001);
+  assert.equal(az.tasks.size, 1);
+  const before = az.calls.length;
+  const second = logRun(ID, { config: configured(), apply: true, env: WITH_TOKEN, exec: az.exec });
+  const later = az.calls.slice(before);
+  assert.equal(az.tasks.size, 1);
+  assert.equal(later.filter((a) => a[3] === 'create').length, 0);
+  assert.equal(later.filter((a) => a[3] === 'relation').length, 1);
+  assert.equal(second.taskId, 9001);
+  assert.equal(az.tasks.get(9001).parent, 4182);
+  assert.equal(az.tasks.get(9001).fields[CW], 0.23);
+});
+
+test('if the previous task cannot be read, the rerun falls back to the search without throwing', () => {
+  const runs = setupRun();
+  writeFileSync(join(runs, ID, 'azure-log.json'), JSON.stringify({ runId: ID, taskId: 777 }));
+  const tasks = new Map([[500, { id: 500, parent: 4182, fields: {
+    'System.Description': `Measured Claude time for run ${ID}. claude-run:${ID}`, [CW]: 0.23 } }]]);
+  const az = fakeAzure(tasks);
+  const log = logRun(ID, { config: configured(), apply: true, env: WITH_TOKEN, exec: az.exec });
+  assert.equal(log.taskId, 500);
+  assert.equal(log.action, 'none');
+  assert.equal(tasks.size, 1);
+  assert.ok(az.calls.some((a) => a[3] === 'show' && a[a.indexOf('--id') + 1] === '777'));
+  assert.ok(!az.calls.some((a) => a[3] === 'create'));
+});
+
+test('any other error reading the previous task is rethrown', () => {
+  const runs = setupRun();
+  writeFileSync(join(runs, ID, 'azure-log.json'), JSON.stringify({ runId: ID, taskId: 777 }));
+  const az = fakeAzure(new Map(), { failShowFor: 777, showError: 'network' });
+  assert.throws(() => logRun(ID, { config: configured(), apply: true, env: WITH_TOKEN, exec: az.exec }), /az show failed.*network/);
+  assert.ok(!az.calls.some((a) => a[3] === 'create'));
+});
+
+test('a dry run after an apply run keeps the earlier task id', () => {
+  const runs = setupRun();
+  const az = fakeAzure();
+  logRun(ID, { config: configured(), apply: true, env: WITH_TOKEN, exec: az.exec });
+  const dry = logRun(ID, { config: configured(), env: WITH_TOKEN, exec: az.exec });
+  assert.equal(dry.mode, 'dry-run');
+  assert.equal(dry.taskId, 9001);
+  assert.equal(JSON.parse(readFileSync(join(runs, ID, 'azure-log.json'), 'utf8')).taskId, 9001);
 });

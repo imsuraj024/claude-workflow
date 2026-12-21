@@ -14,6 +14,20 @@ Only numbers whose check exited 0 in evidence.json are listed here.
 |---|---|---|
 | {label} | {value} | {checkId} |
 
+What it shows: {analysis}
+
+## Logic
+
+How each number was counted: filters, joins, deduplication and date basis.
+
+- {label}: {logic}
+
+## Tables and columns used
+
+| Table | Columns | Used for |
+|---|---|---|
+| {table} | {columns} | {usedFor} |
+
 ## Proposed state and options
 
 {proposedState}

@@ -10,7 +10,6 @@ import {
   CW, RW, PARENT, TIME_LOG_CAP, round2, measure, reduceRemaining, taskFieldArgs, timeLogEntry, buildAzCommands,
 } from './lib/azure.mjs';
 
-export { CW, RW, measure, reduceRemaining, taskFieldArgs, timeLogEntry, buildAzCommands };
 const NEW_ID = '{new-task-id}';
 
 export function defaultExec(argv, env) {
@@ -23,14 +22,17 @@ export function logRun(runId, { config = loadConfig(), apply = false, env = proc
   if (az.target !== 'child-task') throw new Error(`azure.target ${az.target} is not implemented in release 1.`);
   const dir = runDir(runId);
   const run = readJson(join(dir, 'run.json'));
+  // The harness stamps the finish time; a value already set is never changed.
+  if (!run.finishedAt) writeJson(join(dir, 'run.json'), Object.assign(run, { finishedAt: new Date().toISOString() }));
   const { minutes, hours } = measure(run, config.time?.roundUpToMinutes);
+  const prevId = readJson(join(dir, 'azure-log.json'), null)?.taskId ?? null; // read before this run overwrites it
   const mode = apply || az.mode === 'apply' ? 'apply' : 'dry-run';
   const timeLog = az.timeLog?.enabled === true;
   const plan = { runId, workItem: run.workItem, tag: az.tag, marker: `claude-run:${runId}`,
     title: az.childTaskTitle.replaceAll('{lane}', run.lane).replaceAll('{workItem}', run.workItem),
     org: az.organizationUrl, project: az.project };
   const log = { runId, workItem: run.workItem, lane: run.lane, minutes, hours, mode,
-    target: az.target, timeLog: timeLog ? 'on' : 'off', action: null, taskId: null, commands: [] };
+    target: az.target, timeLog: timeLog ? 'on' : 'off', action: null, taskId: prevId, commands: [] };
   const record = (steps, executed) => buildAzCommands({ ...plan, steps }).map((c) => {
     const entry = { step: c.step, command: shellQuote(c.argv), executed };
     log.commands.push(entry);
@@ -83,11 +85,16 @@ export function logRun(runId, { config = loadConfig(), apply = false, env = proc
       const fields = (item) => item?.fields ?? {};
       const marker = new RegExp(`${plan.marker}(?!\\d)`);
       let found = null;
-      for (const { id } of call({ step: 'find' }) ?? []) {
-        const item = call({ step: 'show', id });
-        if (marker.test(String(fields(item)['System.Description'] ?? ''))) { found = item; break; }
+      const mark = (item) => (marker.test(String(fields(item)['System.Description'] ?? '')) ? (found = item) : null);
+      // A task created by an earlier run that failed before the link is found by its marker, not duplicated.
+      if (prevId) {
+        try { mark(call({ step: 'show', id: prevId })); } catch (e) { if (!/does not exist/i.test(e.message)) throw e; /* deleted: search alone */ }
+      }
+      for (const { id } of found ? [] : call({ step: 'find' }) ?? []) {
+        if (String(id) !== String(prevId) && mark(call({ step: 'show', id }))) break;
       }
       if (found) {
+        if (Number(fields(found)['System.Parent']) !== Number(run.workItem)) call({ step: 'link', id: found.id });
         // Already logged for this run: never add twice; only raise a lower value to the measured one.
         const cw = Number(fields(found)[CW]) || 0;
         Object.assign(log, { taskId: found.id, action: cw < hours ? 'update' : 'none' });
