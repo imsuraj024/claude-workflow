@@ -206,3 +206,57 @@ adding a dry-run shape to the SQL guard.)
 - Checker verdicts as machine-readable lines in its saved report.
 - /task continue inferring the next step from the files present.
 - Removing the bytes-processed rule instead of widening the SQL guard.
+
+## 13. Build record (2026-12-21 to 2026-12-22)
+
+Built subagent-driven in 5 tasks, each reviewed, then a whole-change review,
+one fix wave, and one parked finding fixed with the engineer's approval.
+Commit 001f38c on guardrails-tightening; 120 tests pass. Manual dry run
+20261222-043947-1234 passed end to end.
+
+Decisions Claude made during the build, each with its cost if wrong
+
+| Decision | Why | Cost if wrong |
+|---|---|---|
+| No commits during the build; per-task snapshots in the git index | Project forbids Claude commits | None; the index is reversible |
+| The old "raised once" test rewritten to ledger semantics | Section 6 replaces raise-to-measured with a delta | One test |
+| A bare legacy marker `claude-run:<id>` without hours reads as 0 h | No legacy Tasks exist (no apply run yet) | Double count on a legacy Task; none exist |
+| The azure-timelog test fake fixed to store `--description` | Needed for the suite with the new update step | One test helper |
+| The 777 test uses a ledger line with hours; the state test allows only the Removed filter | Follow the ledger rule and section 6 | Test wording |
+| test/fixtures/workflow.config.unconfigured.json keeps the old title | Mirrors an older engineer config; config.test asserts it | None |
+| Only /task step 9 (`azure-log --finish`) moves finishedAt; /log retries re-log the stored figure | Closes the whole-change review's critical finding in the harness | A continued run must reach step 9 to count extra time |
+| run-clock accepts only contract, dictionary, review, stopped | A wait must never count as work | A new wait kind needs a code change |
+| Cheap Markdown minors included in the single fix wave | Same files as the must-fixes | Slightly larger fix diff |
+| Time paragraph: "After step 9 the run is finished; from then on only /task continue resumes it" | Mid-run resumes after questions are still needed | None |
+| An error before the az steps replaces entry and steps in azure-log.json, keeping taskId | The error is the current truth; Task recovery keeps working | /log shows only the error until the next successful log |
+| A bare `/task continue` skips a run whose step 9 errored; the error names the run id | It already has review.txt | The engineer types the id |
+| Stray resume after a finished run refused unless `resume --continue` (engineer approved 2026-12-22) | Closed an unbounded overcount path | None known |
+
+Deferred findings still open (small; none blocks use)
+
+- Tests: no direct measure tests for an open finished pause or clipping at
+  finishedAt; open-pause test is not end to end; no tests for Remaining Work
+  reduced by the delta on a second run, falling ledger hours, the dry-run
+  update description, the apply and none stdout lines of azure-log, the
+  renderRun path with no checker-report.md, or the Markdown contracts
+  (verdict format, run-clock forms, entry fields).
+- measure has no guard against an invalid pause timestamp (only run-clock
+  writes pauses, with ISO times).
+- A previous Task later set to Removed is still reused.
+- The ledger merge expression is repeated in the create path.
+- The description read-modify-write has no revision check (concurrent runs).
+- entry.type shows the Time Log type placeholder when Time Log is on but
+  unconfigured; entry.taskId goes stale after a failed link on a reused Task;
+  entry.comment is built separately from the posted comment.
+- The review line says "Logged" when nothing new was written.
+- renderRun has a long one-line try/catch.
+- README's /task continue row omits "error means step 9 again" and
+  "complete, stop"; data-fetcher.md has one 80-column line; checker.md has a
+  stray short line; task.md says resume prints nothing, while a plain resume
+  on a finished run now exits 2.
+
+Fixed during the build: run-clock rejects reason finished; the CLI test uses
+an absolute path; writer.md wording, the checker's reason and the duplicate
+rule; the checker example at column 0; "/task continue" only when the request
+starts with continue; log.md falls back to the raw view for an old
+azure-log.json.
