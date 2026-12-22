@@ -1,5 +1,5 @@
 // Render the review screen from findings.json, evidence.json and azure-log.json.
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
@@ -13,8 +13,19 @@ function checkProblem(entry) {
   return 'failed';
 }
 
-// Confirm each number against the evidence; anything unconfirmed needs the engineer.
-export function assess(findings, evidence) {
+// Only exact lines count; any other case or extra word is ignored.
+export function readVerdicts(text) {
+  const verdicts = new Map();
+  for (const line of text.split(/\r?\n/)) {
+    const m = /^verdict (\S+) (confirmed|wrong|unverifiable|not-independent)$/.exec(line);
+    // Fail safe: the first non-confirmed line wins over any confirmed one.
+    if (m && (!verdicts.has(m[1]) || verdicts.get(m[1]) === 'confirmed')) verdicts.set(m[1], m[2]);
+  }
+  return verdicts;
+}
+
+// A number is confirmed only when its check exited 0 and the checker said confirmed.
+export function assess(findings, evidence, verdicts = new Map()) {
   const byId = new Map();
   for (const e of evidence) if (!byId.has(e.id)) byId.set(e.id, e);
   const numbers = findings.numbers ?? [];
@@ -24,12 +35,20 @@ export function assess(findings, evidence) {
   for (const n of numbers) {
     cited.add(n.checkId);
     const problem = checkProblem(byId.get(n.checkId));
+    const verdict = verdicts.get(n.checkId);
     if (problem) needsYou.push({ summary: `${n.label} was not confirmed: check ${n.checkId} ${problem}.` });
-    else confirmed += 1;
+    else if (verdict === 'confirmed') confirmed += 1;
+    else if (verdict) needsYou.push({ summary: `${n.label} was not confirmed: the checker marked check ${n.checkId} ${verdict}.` });
+    else needsYou.push({ summary: `${n.label} was not confirmed: no checker verdict for check ${n.checkId}.` });
   }
   for (const e of byId.values()) {
-    const problem = cited.has(e.id) ? null : checkProblem(e);
+    if (cited.has(e.id)) continue;
+    const problem = checkProblem(e);
+    const verdict = verdicts.get(e.id);
     if (problem) needsYou.push({ summary: `Check ${e.id} ${problem}.` });
+    else if (verdict && verdict !== 'confirmed') {
+      needsYou.push({ summary: `Check ${e.id} was not confirmed: the checker marked it ${verdict}.` });
+    }
   }
   return { needsYou, confirmed, total: numbers.length };
 }
@@ -37,13 +56,12 @@ export function assess(findings, evidence) {
 export function loggedLine(log) {
   if (!log) return 'Not logged  azure-log.json is missing. Run harness/azure-log.mjs.';
   if (log.error) return `Not logged  ${log.error}`;
-  const where = `${log.minutes} min to #${log.workItem}`;
-  if (log.mode === 'apply') return `Logged  ${where} as Claude. Your own time is yours to add.`;
-  return `Would log  ${where} as Claude (dry run).`;
+  if (log.mode === 'apply') return `Logged  ${log.minutes} min on Task #${log.taskId} under #${log.workItem}.`;
+  return `Would log  ${log.minutes} min on the child Task of #${log.workItem} (dry run).`;
 }
 
-export function render({ runId, findings, evidence, log, width = 78, color = false }) {
-  const { needsYou, confirmed, total } = assess(findings, evidence);
+export function render({ runId, findings, evidence, log, verdicts = new Map(), width = 78, color = false }) {
+  const { needsYou, confirmed, total } = assess(findings, evidence, verdicts);
   const out = [];
   const blank = () => out.push('');
   out.push(...wrap(findings.title || `Run ${runId}`, width));
@@ -76,10 +94,13 @@ export function renderRun(runId, { width, color = false } = {}) {
   const findings = readJson(join(dir, 'findings.json'));
   const evidence = readJson(join(dir, 'evidence.json'), []);
   const log = readJson(join(dir, 'azure-log.json'), null);
+  let report = '';
+  try { report = readFileSync(join(dir, 'work', 'checker-report.md'), 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  const verdicts = readVerdicts(report);
   const w = width ?? config.terminal?.maxColumns ?? 78;
-  const plain = render({ runId, findings, evidence, log, width: w, color: false });
+  const plain = render({ runId, findings, evidence, log, verdicts, width: w, color: false });
   writeFileSync(join(dir, 'review.txt'), plain);
-  return color ? render({ runId, findings, evidence, log, width: w, color: true }) : plain;
+  return color ? render({ runId, findings, evidence, log, verdicts, width: w, color: true }) : plain;
 }
 
 function main() {

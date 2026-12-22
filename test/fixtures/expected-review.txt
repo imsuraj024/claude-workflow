@@ -10,5 +10,5 @@ Four things need you
 
 1 of 3 numbers were recomputed from scratch and confirmed.
 
-Would log  14 min to #4182 as Claude (dry run).
+Would log  14 min on the child Task of #4182 (dry run).
 Packet  runs/20261205-101500-4182/packet.md

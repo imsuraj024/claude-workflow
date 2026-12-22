@@ -55,6 +55,7 @@ test('agents have name, description and the specified tools', () => {
     analyst: 'Bash, Read, Write',
     checker: 'Read, Grep, Glob',
     writer: 'Read, Write',
+    recomputer: 'Read, Write, Bash',
   };
   const files = filesIn('.claude/agents');
   assert.deepEqual(files.map((f) => basename(f, '.md')).sort(), Object.keys(expected).sort());

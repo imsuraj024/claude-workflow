@@ -28,8 +28,8 @@ npm test
 ```
 
 `npm run setup` creates `config/workflow.config.json` and `config/dictionary/`
-from `config/workflow.config.example.json` and `config/dictionary.example/`. It
-never overwrites a file that already exists. Fill the placeholders (see
+from `config/workflow.config.example.json` and `config/dictionary.example/`.
+It never overwrites a file that already exists. Fill the placeholders (see
 Placeholders below), sign in with `az login` and your data tools, then start
 Claude Code from this folder.
 
@@ -53,16 +53,17 @@ is gitignored and never leaves the machine:
 | `.env*` | Secrets, if any; prefer `az login` and a `~/.pgpass` file |
 
 Database passwords, connection strings and user names never go in this folder.
-A fresh clone starts as a fresh workflow; copy these paths yourself if you want
-your definitions on another machine.
+A fresh clone starts as a fresh workflow; copy these paths yourself if you
+want your definitions on another machine.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
 | `/task #4182 weekly active users by plan` | Proposes the lane and size, shows the contract, then works, checks and logs |
-| `/review [run id]` | Prints the review screen of that run, or of the newest run, without rerunning anything |
-| `/log [run id]` | Shows what was written to Azure for that run, or the newest run |
+| `/task continue [run id]` | Resumes a stopped or abandoned run at the first step whose file is missing; an approved Contract is not asked again |
+| `/review [run id]` | Prints the review screen of that run, or of the newest run that has one, without rerunning anything |
+| `/log [run id] [commands]` | Shows what is updated on Azure for that run, or the newest run that has logged, and what still needs updating; when `azure.mode` is `"apply"` it offers to finish pending logging; `commands` shows the raw az commands |
 
 ## How a run works
 
@@ -70,17 +71,33 @@ your definitions on another machine.
    `templates/contract.meeting.md` and waits for "Yes".
 2. Working: the data-fetcher and analyst agents save SQL, CSV and analysis
    under `runs/<run-id>/work/`.
-3. Checking: Claude writes `checks.json`, one recompute command per number.
-   `harness/run-check.mjs` runs them and alone writes `evidence.json`. The
-   checker agent then tries to disprove each claim.
+3. Checking: the recomputer agent, which never sees the analysis, writes one
+   `recompute-<checkId>.mjs` per number; Claude writes `checks.json` with one
+   command per number. `harness/run-check.mjs` runs them and alone writes
+   `evidence.json`. The checker agent then tries to disprove each claim and
+   starts `checker-report.md` with one line per check, exactly
+   `verdict <checkId> confirmed|wrong|unverifiable|not-independent`.
 4. Review: the writer agent writes `findings.json` and `packet.md`.
    `harness/render-review.mjs` confirms each number against `evidence.json`
-   and prints the screen.
-5. Logged: `harness/azure-log.mjs` logs measured Claude time on a child task,
-   once per run id. If `azure.timeLog` is enabled, it also adds a Time Log
+   and prints the screen. A number counts as confirmed only when its check
+   exited 0 and the report has `verdict <checkId> confirmed`.
+5. Logged: `harness/azure-log.mjs` logs measured Claude time on one child task
+   per work item, titled from `azure.childTaskTitle` (for example
+   `Claude: work for #{workItem}`). A later run on the same work item reuses
+   that task (the lowest id if there are several) and adds only its own hours;
+   a line `claude-run:<run-id> <hours> h` in the task description records
+   what each run added. If `azure.timeLog` is enabled, it also adds a Time Log
    entry on that child task. It is a dry run unless `azure.mode` is `"apply"`
-   or `--apply` is passed. It sets `finishedAt` in `run.json` when it is still
-   empty, and never changes a value already set.
+   or `--apply` is passed. Time is Claude's working time only: before each
+   question or error stop Claude runs `node harness/run-clock.mjs --run <id>
+   pause --reason <word>` (contract, dictionary, review or stopped) and after
+   it `resume`, and the time between is subtracted. A finished run only
+   resumes with `resume --continue` (`/task continue`). An open pause stops
+   azure-log until the run continues. `/task` runs azure-log with `--finish`
+   at its last step: that sets `finishedAt` in `run.json`, and moves it only
+   for a run continued with `/task continue`. Without `--finish`, as `/log`
+   runs it, azure-log uses the `finishedAt` already set, never writes
+   `run.json`, and stops if the run was never finished.
 
 ## Harness
 
@@ -88,7 +105,9 @@ your definitions on another machine.
 node harness/new-run.mjs --work-item 4182 --lane report [--size small|medium|large]
 node harness/run-check.mjs --run <run-id>
 node harness/render-review.mjs --run <run-id> [--width 60]
-node harness/azure-log.mjs --run <run-id> [--apply]
+node harness/azure-log.mjs --run <run-id> [--finish] [--apply]
+node harness/run-clock.mjs --run <run-id> pause --reason <word>
+node harness/run-clock.mjs --run <run-id> resume [--continue]
 npm run catalog            # node harness/build-catalog.mjs
 ```
 
@@ -99,8 +118,8 @@ partitioning, clustering, last change and column names. Daily tables appear as
 one family, such as `events_*`. The catalog is a map, not the dictionary:
 `tables.md` holds only rows you have confirmed. When a report needs a missing
 table, Claude drafts its row from the catalog, checks the proposed key is
-unique, and adds it only when you choose "Add to dictionary". Rerun the catalog
-when tables change.
+unique, and adds it only when you choose "Add to dictionary". Rerun the
+catalog when tables change.
 
 `harness/guard-sql.mjs` is a PreToolUse hook on Bash, registered in
 `.claude/settings.json`. It blocks every psql, bq, sqlcmd, mysql,
@@ -124,14 +143,13 @@ Remaining Work.
 TimeLog), on the child task, never on the parent work item. When it is
 enabled, azure-log first reads your identity and the entry count, and stops
 before creating anything if the extension's free limit is reached. It writes
-one entry per run, with the fixed id `claude-run-<run-id>`, so a rerun replaces
-the entry instead of adding a second. The entry is written before Completed
-Work changes. These calls use `az rest`. The entry carries
-your name, so Claude's minutes show as your time, with a comment naming the
-run.
+one entry per run, with the fixed id `claude-run-<run-id>`, so a rerun
+replaces the entry instead of adding a second. The entry is written before
+Completed Work changes. These calls use `az rest`. The entry carries your
+name, so Claude's minutes show as your time, with a comment naming the run.
 
-Check commands run with `sh -c` from this folder, with `RUN_DIR` set to the run
-folder and a 120-second timeout. `WORKFLOW_RUNS_DIR` and `WORKFLOW_CONFIG`
+Check commands run with `sh -c` from this folder, with `RUN_DIR` set to the
+run folder and a 120-second timeout. `WORKFLOW_RUNS_DIR` and `WORKFLOW_CONFIG`
 override the runs folder and the config file, which the tests use.
 
 ## Placeholders

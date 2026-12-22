@@ -4,7 +4,7 @@
     "project": "<<AZURE_PROJECT>>",
     "mode": "dry-run",
     "target": "child-task",
-    "childTaskTitle": "Claude: {lane} for #{workItem}",
+    "childTaskTitle": "Claude: work for #{workItem}",
     "tag": "claude-assisted",
     "taskFields": {},
     "timeLog": {
