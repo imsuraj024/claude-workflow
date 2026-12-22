@@ -25,9 +25,9 @@ test('run-check, azure-log and render-review produce review.txt and azure-log.js
   assert.deepEqual(evidence.map((e) => [e.id, e.status ?? e.exitCode]),
     [['baseline', 'not configured'], ['q1-total', 0], ['q2-team', 1]]);
 
-  const log = run('azure-log.mjs');
+  const log = run('azure-log.mjs', '--finish'); // step 9 of /task
   assert.equal(log.status, 0, log.stderr);
-  assert.match(log.stdout, /^Would log {2}14 min \(0\.23 h\) to #4182 as Claude \(dry run\)\.\n/);
+  assert.match(log.stdout, /^Would log {2}14 min \(0\.23 h\) on the child Task of #4182 \(dry run\)\.\n/);
   const azureLog = JSON.parse(readFileSync(join(runs, ID, 'azure-log.json'), 'utf8'));
   assert.equal(azureLog.mode, 'dry-run');
   assert.equal(azureLog.minutes, 14);

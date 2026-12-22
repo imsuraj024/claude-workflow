@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { logRun } from '../harness/azure-log.mjs';
@@ -53,7 +53,8 @@ function fakeAzure({ count = 31298, failTimeLog = false } = {}) {
     }
     if (sub === 'work-item update') {
       const t = tasks.get(Number(arg('--id')));
-      for (const kv of argv.slice(argv.indexOf('--fields') + 1, argv.indexOf('--org'))) t.fields[kv.split('=')[0]] = Number(kv.split('=')[1]);
+      for (const kv of argv.slice(argv.indexOf('--fields') + 1, argv.findIndex((a) => a === '--description' || a === '--org'))) t.fields[kv.split('=')[0]] = Number(kv.split('=')[1]);
+      if (argv.includes('--description')) t.fields['System.Description'] = argv[argv.indexOf('--description') + 1];
       return ok(t);
     }
     if (sub === 'work-item relation') {
@@ -142,4 +143,25 @@ test('apply needs a configured Time Log type; off means no Time Log calls', () =
   const log = logRun(ID, { config: config('apply', { enabled: false, type: '<<TIME_LOG_TYPE>>' }), env: {}, exec: az.exec });
   assert.equal(log.timeLog, 'off');
   assert.ok(!az.steps.some((s) => ['whoami', 'count', 'timelog'].includes(s)));
+});
+
+test('azure-log.json is written after each step', () => {
+  setupRun();
+  const broken = fakeAzure({ failTimeLog: true });
+  const file = () => join(process.env.WORKFLOW_RUNS_DIR, ID, 'azure-log.json');
+  let atLink = null;
+  // Read the file while the run is still going: at the link call, create must already be saved as done.
+  const exec = (argv, env) => {
+    if (argv[3] === 'relation') atLink = JSON.parse(readFileSync(file(), 'utf8'));
+    return broken.exec(argv, env);
+  };
+  assert.throws(() => logRun(ID, { config: config(), env: {}, exec }), /az timelog failed/);
+  assert.equal(atLink.steps.find((s) => s.step === 'create').done, true);
+  assert.ok(!atLink.steps.some((s) => s.step === 'link' && s.done));
+  const saved = JSON.parse(readFileSync(file(), 'utf8'));
+  const done = Object.fromEntries(saved.steps.map((s) => [s.step, s.done]));
+  assert.equal(done.create, true);
+  assert.equal(done.link, true);
+  assert.equal(done.timelog, false);
+  assert.equal(saved.entry.taskId, 9001);
 });

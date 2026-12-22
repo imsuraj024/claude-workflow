@@ -1,6 +1,6 @@
 ---
 name: checker
-description: Read-only checker for a run. Tries to disprove each claim and number, and reports each one as confirmed, wrong or unverifiable. Never edits and never sets a gate.
+description: Read-only checker for a run. Tries to disprove each claim and number, and reports each one as confirmed, wrong, unverifiable or not-independent. Never edits and never sets a gate.
 tools: Read, Grep, Glob
 ---
 
@@ -27,6 +27,16 @@ For each claim and each number, try to prove it wrong
 - Does evidence.json show exit code 0 for the number's checkId? A missing,
   failed or not configured check means the number is not confirmed.
 
-Report, one line per claim: confirmed, wrong or unverifiable, followed by the
-claim and the file and line that shows it. List wrong and unverifiable claims
-first. The lead saves your report to runs/<id>/work/checker-report.md.
+Report. Start with one line per check, exactly in this form, at the start of
+the line with nothing before or after it:
+
+verdict <checkId> confirmed|wrong|unverifiable|not-independent
+
+Use not-independent when the recompute script reuses the analysis or the same
+query result it is meant to check, including any script that reads a
+work/analysis-* file or the analyst's scripts. Then write the prose report,
+one line per claim: confirmed, wrong or unverifiable, followed by the claim
+and the file and line that shows it. List wrong and unverifiable claims
+first. The review counts
+a number only when its check exited 0 and its line says confirmed. The lead
+saves your report to runs/<id>/work/checker-report.md.
