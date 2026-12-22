@@ -1,0 +1,59 @@
+flowchart TD
+  subgraph T["/task  (example: #1234, November unique installs, run 20261222-043947-1234)"]
+    A(["You type: /task #1234 how many unique installs in Nov 2026"]) --> B{{"Has a #number?"}}
+    B -- No --> B1[/"No work item. Add the number first"/]
+    B -- Yes --> C["Claude proposes lane and size: report, medium"]
+    C --> D{{"Lane enabled? (report or meeting)"}}
+    D -- "No: bug, development, research" --> D1[/"This lane is not enabled yet"/]
+    D -- Yes --> E["Run folder created; clock starts"]
+    E --> F[/"Contract shown; clock paused while you read it"/]
+    F --> G{{"You choose"}}
+    G -- "Change something" --> F
+    G -- Yes --> H["Working: data-fetcher runs read-only SQL,<br>analyst finds Nov = 756"]
+    H --> R0["Recomputer writes one independent check per number<br>(reads only the fetched data, never the analysis)"]
+    R0 --> I["Checking: harness runs every check<br>15 of 15 exit 0"]
+    I --> J{{"Gate open?"}}
+    J -- "No: back to recomputer or analyst, at most twice" --> I
+    J -- Yes --> K["Checker writes a verdict line per check:<br>14 confirmed, October drift of 1 flagged"]
+    K --> L["Writer: packet.md with confirmed numbers only"]
+    L --> M["Logged (azure-log --finish): 7 min working time,<br>one Claude Task per work item, dry run so nothing written"]
+    M --> N[/"Review screen: answer 756, 3 things need you,<br>14 of 14 numbers confirmed"/]
+  end
+
+  subgraph C2["/task continue"]
+    K1(["You type: /task continue [run id]"]) --> K2["Pick the run, find the first missing step"]
+    K2 --> K3{{"Anything missing?"}}
+    K3 -- No --> K4[/"Run is complete. Reopen it with /review"/]
+    K3 -- Yes --> K5["Clock resumes (resume --continue),<br>carry on from that step"]
+  end
+
+  subgraph R["/review"]
+    R1(["You type: /review"]) --> R2["Pick the run: id given,<br>or the newest one with a review"]
+    R2 --> R5[/"Same review screen again, nothing rerun"/]
+  end
+
+  subgraph G2["/log"]
+    L1(["You type: /log"]) --> L2["Pick the run: id given,<br>or the newest one that was logged"]
+    L2 --> L3[/"Time Log table: 0 h 7 min, 2026-12-22,<br>Analysis Activity, on the child Task"/]
+    L3 --> L4{{"Anything still to update?"}}
+    L4 -- No --> L5[/"Updated on Azure: Task, Time Log, Completed Work"/]
+    L4 -- Yes --> L6{{"azure.mode"}}
+    L6 -- dry-run --> L7[/"Set azure.mode to apply, then /log again"/]
+    L6 -- apply --> L8{{"Finish logging?"}}
+    L8 -- "Not now" --> L9(["Nothing written"])
+    L8 -- "Finish logging" --> L10["Reuse or create the one Task, add the Time Log entry,<br>add only this run's change to Completed Work"]
+    L10 --> L5
+  end
+
+  N -. "later" .-> R1
+  N -. "later" .-> L1
+  N -. "if it stopped" .-> K1
+
+  classDef term fill:#E8EAED,stroke:#5F6368,color:#202124
+  classDef decision fill:#FEF7E0,stroke:#B06000,color:#202124
+  classDef process fill:#E8F0FE,stroke:#1A73E8,color:#202124
+  classDef display fill:#E6F4EA,stroke:#188038,color:#202124
+  class A,R1,L1,L9,K1 term
+  class B,D,G,J,L4,L6,L8,K3 decision
+  class C,E,H,R0,I,K,L,M,R2,L2,L10,K2,K5 process
+  class B1,D1,F,N,R5,L3,L5,L7,K4 display
