@@ -6,7 +6,9 @@
       "Bash(git push)",
       "Bash(git push *)",
       "Bash(git commit)",
-      "Bash(git commit *)"
+      "Bash(git commit *)",
+      "mcp__claude_ai_Google_Drive__share_file",
+      "mcp__claude_ai_Google_Drive__trash_file"
     ]
   },
   "hooks": {
@@ -17,6 +19,16 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PROJECT_DIR}\"/harness/guard-sql.mjs",
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "WebSearch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}\"/harness/guard-search.mjs",
             "timeout": 30
           }
         ]

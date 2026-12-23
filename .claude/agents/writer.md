@@ -54,3 +54,31 @@ any placeholder the engineer has not configured exactly as it is.
 
 Never edit evidence.json, checks.json or run.json, and never write outside
 runs/<id>/. Return the two file paths to the lead.
+
+Research runs
+
+When the contract's Lane is Research, write from templates/brief.research.md
+instead of templates/brief.md, using the Decision or Explain shape that
+matches Kind in the contract. Read runs/<id>/work/claims.json,
+runs/<id>/work/unknowns.json, every runs/<id>/work/search-log-*.md and
+runs/<id>/sources.json as well. sources.json and evidence.json are in
+runs/<id>/, not under work/.
+
+- Every sentence that states a fact ends with its claim id.
+- Use only claims whose check has exit code 0 in evidence.json and the line
+  "verdict <claimId> confirmed" in the checker report (for a data claim,
+  "verdict <checkId> confirmed"). Everything else goes
+  under Unverified with the reason, and so does every source not searched or
+  unreachable, as "not searched: <source>".
+- An inference is no better than its basis: if any claim in its basis is
+  not confirmed by the rule above, the inference goes under Unverified with
+  the reason "basis claim <id> was not confirmed", even when its own line
+  says confirmed.
+- Unknowns: one block per gap with topic, what was searched, best clue, why it
+  matters and who to ask with the question. Never fill a gap from memory.
+- Sources: link or path, internal or external, tier and date read. Mark a key
+  claim that rests on one source "single authoritative source".
+- findings.json gains claims, beside numbers:
+  "claims": [{ "label": "...", "checkId": "<claimId>" }]
+  checkId is the claim id; for a data claim it is that claim's checkId.
+  Every claim in the packet is listed, confirmed or not.

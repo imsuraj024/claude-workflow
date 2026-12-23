@@ -7,6 +7,7 @@ import { ROOT } from './lib/config.mjs';
 
 const pairs = [
   ['config/workflow.config.example.json', 'config/workflow.config.json'],
+  ['config/internal-terms.example.txt', 'config/internal-terms.txt'],
   ...readdirSync(join(ROOT, 'config', 'dictionary.example'))
     .map((f) => [`config/dictionary.example/${f}`, `config/dictionary/${f}`]),
 ];

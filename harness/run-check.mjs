@@ -11,7 +11,8 @@ import { isBlocked, hasToken, MESSAGE } from './guard-sql.mjs';
 export const TIMEOUT_MS = 120_000;
 
 export function collectChecks(dir, config) {
-  const required = config.checks?.required ?? [];
+  const lane = readJson(join(dir, 'run.json'), {}).lane;
+  const required = (config.checks?.required ?? []).filter((c) => !lane || !Array.isArray(c?.lanes) || c.lanes.includes(lane));
   const own = readJson(join(dir, 'checks.json'), []);
   if (!Array.isArray(own)) throw new Error('checks.json must be a list of {id, command}.');
   const all = [...required, ...own];

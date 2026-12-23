@@ -133,3 +133,23 @@ test('a check that runs too long is stopped and fails', () => {
   assert.equal(open, false);
   assert.notEqual(evidence[0].exitCode, 0);
 });
+
+test('a required check with lanes runs only for those lanes; without lanes it runs for all', () => {
+  const required = [
+    { id: 'baseline', command: pass, lanes: ['report', 'meeting'] },
+    { id: 'always', command: pass },
+  ];
+  const { runs, config } = setup([{ id: 'own', command: pass }], required);
+  const idsFor = (lane) => {
+    writeFileSync(join(runs, ID, 'run.json'), JSON.stringify({ id: ID, lane }));
+    return runChecks(ID, { config }).evidence.map((e) => [e.id, e.exitCode]);
+  };
+  assert.deepEqual(idsFor('research'), [['always', 0], ['own', 0]]);
+  assert.deepEqual(idsFor('report'), [['baseline', 0], ['always', 0], ['own', 0]]);
+});
+
+test('a run.json with no lane runs every required check, lane-limited ones included', () => {
+  const { runs, config } = setup([], [{ id: 'baseline', command: pass, lanes: ['report', 'meeting'] }]);
+  writeFileSync(join(runs, ID, 'run.json'), JSON.stringify({ id: ID }));
+  assert.deepEqual(runChecks(ID, { config }).evidence.map((e) => e.id), ['baseline']);
+});

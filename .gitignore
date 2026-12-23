@@ -6,6 +6,7 @@ node_modules/
 # Local only: company settings, definitions, queries, results and personal
 # instructions never leave this machine. The repo ships examples instead.
 /config/workflow.config.json
+/config/internal-terms.txt
 /config/dictionary/
 /docs/local/
 /docs/bench/

@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { isBlocked, MESSAGE } from '../harness/guard-sql.mjs';
 
 const script = new URL('../harness/guard-sql.mjs', import.meta.url).pathname;
@@ -156,4 +159,13 @@ test('the old UAT exception is gone', () => {
 test('hook input that is not JSON exits 0', () => {
   const r = spawnSync(process.execPath, [script], { input: 'not json', encoding: 'utf8' });
   assert.equal(r.status, 0);
+});
+
+test('the hook still blocks when run through a symlinked path', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gsql-'));
+  const link = join(dir, 'guard-sql.mjs');
+  symlinkSync(script, link);
+  const input = JSON.stringify({ tool_input: { command: 'ps' + 'ql -c "delete from t"' } });
+  assert.equal(spawnSync(process.execPath, [link], { input, encoding: 'utf8' }).status, 2);
+  rmSync(dir, { recursive: true });
 });

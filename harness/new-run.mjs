@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { ROOT, runsDir, writeJson, fail } from './lib/config.mjs';
 
 export const NO_WORK_ITEM = 'No work item. Add the number first: /task #1234 your request';
-export const LANES = ['report', 'meeting'];
+export const LANES = ['report', 'meeting', 'research'];
 export const SIZES = ['small', 'medium', 'large'];
 
 export function makeRunId(workItem, now = new Date()) {
@@ -31,7 +31,7 @@ function main() {
   }
   const workItem = String(values['work-item'] ?? '').replace(/^#/, '');
   if (!/^\d+$/.test(workItem)) fail(NO_WORK_ITEM, 2);
-  if (!values.lane) fail('No lane. Add --lane report or --lane meeting.', 2);
+  if (!values.lane) fail('No lane. Add --lane report, --lane meeting or --lane research.', 2);
   if (!LANES.includes(values.lane)) fail(laneNotEnabled(), 3);
   const size = values.size ?? 'medium';
   if (!SIZES.includes(size)) fail('Size must be small, medium or large.', 2);

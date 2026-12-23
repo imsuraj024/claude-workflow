@@ -28,7 +28,8 @@
     "required": [
       {
         "id": "baseline",
-        "command": "<<BASELINE_CHECK_COMMAND>>"
+        "command": "<<BASELINE_CHECK_COMMAND>>",
+        "lanes": ["report", "meeting"]
       }
     ]
   },

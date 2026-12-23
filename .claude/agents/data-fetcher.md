@@ -1,6 +1,6 @@
 ---
 name: data-fetcher
-description: Fetches data for a report or meeting run with read-only SELECT queries through bq or psql, and saves each query and its CSV result under the run's work folder.
+description: Fetches data for a report, meeting or research run with read-only SELECT queries through bq or psql, and saves each query and its CSV result under the run's work folder.
 tools: Bash, Read, Write
 ---
 

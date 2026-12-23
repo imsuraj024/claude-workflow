@@ -56,8 +56,15 @@ test('a missing work item gives the exact error and exit code 2', () => {
 });
 
 test('a lane that is not enabled prints the template and creates nothing', () => {
-  const r = newRun(['--work-item', '4182', '--lane', 'research']);
+  const r = newRun(['--work-item', '4182', '--lane', 'bug']);
   assert.equal(r.status, 3);
-  assert.equal(r.stderr.trim(), 'This lane is not enabled yet. Available now: report and meeting.');
+  assert.equal(r.stderr.trim(), 'This lane is not enabled yet. Available now: report, meeting and research.');
   assert.deepEqual(readdirSync(r.runs), []);
+});
+
+test('accepts the research lane', () => {
+  const r = newRun(['--work-item', '4182', '--lane', 'research']);
+  assert.equal(r.status, 0, r.stderr);
+  const id = r.stdout.trim();
+  assert.equal(JSON.parse(readFileSync(join(r.runs, id, 'run.json'), 'utf8')).lane, 'research');
 });

@@ -1,7 +1,7 @@
 # Claude workflow, release 1
 
 Purpose: /task takes one Azure work item from a contract to a checked, logged
-review screen, in the report and meeting lanes only. /review reopens the last
+review screen, in the report, meeting and research lanes. /review reopens a
 review; /log shows what went to Azure. Design: docs/design.md, never edited.
 
 ## Rules
@@ -10,8 +10,8 @@ review; /log shows what went to Azure. Design: docs/design.md, never edited.
   the command. harness/guard-sql.mjs blocks anything else.
 - Evidence comes only from harness/run-check.mjs. Never write evidence.json.
   Never say a check passed unless evidence.json shows exit code 0 for it.
-- Write only inside runs/ and docs/, plus config/dictionary/ rows the engineer
-  has just confirmed.
+- Write only inside runs/ and docs/, config/dictionary/ rows the engineer just
+  confirmed, and a research run's own private Google Doc.
 - Run time goes through harness/azure-log.mjs; never --apply, the engineer
   sets azure.mode. Work items and Time Log: az when asked. Never commit/push.
 - An unconfigured value is never treated as done: it becomes something that
