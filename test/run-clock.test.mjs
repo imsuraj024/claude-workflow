@@ -43,10 +43,10 @@ test('the CLI writes run.json and exits 0', () => {
   for (const reason of ['finished', 'lunch']) {
     const r = cli('pause', '--reason', reason);
     assert.equal(r.status, 2);
-    assert.equal(r.stderr, 'Reason must be one of contract, dictionary, review or stopped.\n');
+    assert.equal(r.stderr, 'Reason must be one of contract, dictionary, review, clarity or stopped.\n');
   }
   assert.equal(readFileSync(join(runs, ID, 'run.json'), 'utf8'), before);
-  for (const reason of ['contract', 'dictionary', 'review', 'stopped']) {
+  for (const reason of ['contract', 'dictionary', 'review', 'clarity', 'stopped']) {
     assert.equal(cli('pause', '--reason', reason).status, 0);
     assert.equal(cli('resume').status, 0);
   }

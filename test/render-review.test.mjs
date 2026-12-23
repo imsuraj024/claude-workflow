@@ -171,3 +171,104 @@ test('an azure-log.json holding only an error shows Not logged with that error',
   const error = `Pause open since 2026-12-05T10:02:00.000Z. Continue the run with /task continue ${ID}.`;
   assert.equal(loggedLine({ runId: ID, workItem: 4182, taskId: null, error }), `Not logged  ${error}`);
 });
+
+test('claims only: the claims line prints and the numbers line does not', () => {
+  const findings = { title: 't', numbers: [], claims: [{ label: 'C1', checkId: 'c1' }, { label: 'C2', checkId: 'c2' }], needsYou: [] };
+  const ev = [{ id: 'c1', exitCode: 0 }, { id: 'c2', exitCode: 1 }];
+  const v = new Map([['c1', 'confirmed']]);
+  const a = assess(findings, ev, v);
+  assert.equal(a.claimsConfirmed, 1);
+  assert.equal(a.claimsTotal, 2);
+  assert.deepEqual(a.needsYou.map((n) => n.summary), ['C2 was not confirmed: check c2 failed.']);
+  const out = render({ runId: ID, findings, evidence: ev, log: dry, verdicts: v });
+  assert.match(out, /^1 of 2 claims were matched to a saved source and confirmed\.$/m);
+  assert.doesNotMatch(out, /recomputed/);
+});
+
+test('a doc url or a doc error renders before the Packet line', () => {
+  const findings = load('findings-0.json');
+  const url = render({ runId: ID, findings, evidence: passing, log: dry, verdicts: ok, doc: { url: 'https://docs.google.com/document/d/abc' } });
+  assert.match(url, /^Doc {5}https:\/\/docs\.google\.com\/document\/d\/abc\nPacket {2}/m);
+  const err = render({ runId: ID, findings, evidence: passing, log: dry, verdicts: ok, doc: { error: 'Drive refused' } });
+  assert.match(err, /^Doc {5}not created: Drive refused\nPacket {2}/m);
+});
+
+// Review Focus 5: the byte-identical report screen is pinned by 'zero items' above and by
+// test/e2e.test.mjs, which compares the CLI output to test/fixtures/expected-review.txt.
+
+test('no numbers and no claims still prints the 0 of 0 numbers line', () => {
+  const out = render({ runId: ID, findings: { title: 't', numbers: [], needsYou: [] }, evidence: [], log: dry });
+  assert.match(out, /^0 of 0 numbers were recomputed from scratch and confirmed\.$/m);
+  assert.doesNotMatch(out, /claim/);
+});
+
+test('a doc.json with neither url nor error says no link was saved', () => {
+  const out = render({ runId: ID, findings: load('findings-0.json'), evidence: passing, log: dry, verdicts: ok, doc: {} });
+  assert.match(out, /^Doc {5}not created: no link was saved$/m);
+});
+
+const basisIndex = [
+  { id: 'c1', kind: 'fact' }, { id: 'c2', kind: 'fact' }, { id: 'd1', kind: 'data', checkId: 'n1' },
+  { id: 'i1', kind: 'inference', basis: ['c1', 'd1'] },
+  { id: 'i2', kind: 'inference', basis: ['i1', 'c2'] },
+  { id: 'i3', kind: 'inference', basis: ['i4'] }, { id: 'i4', kind: 'inference', basis: ['i3'] },
+  { id: 'i5', kind: 'inference', basis: ['i1', 'i6'] }, { id: 'i6', kind: 'inference', basis: ['i1'] },
+];
+const basisEv = ['c1', 'c2', 'n1', 'i1', 'i2', 'i3', 'i4', 'i5', 'i6'].map((id) => ({ id, exitCode: 0 }));
+const allOk = (over = {}) => new Map(['c1', 'c2', 'n1', 'i1', 'i2', 'i3', 'i4', 'i5', 'i6'].map((id) => [id, over[id] ?? 'confirmed']));
+const inf = (checkId) => ({ title: 't', numbers: [], claims: [{ label: 'I', checkId }], needsYou: [] });
+
+test('an inference counts only when every basis claim, recursively, is confirmed', () => {
+  const good = assess(inf('i2'), basisEv, allOk(), basisIndex);
+  assert.equal(good.claimsConfirmed, 1);
+  assert.deepEqual(good.needsYou, []);
+  const bad = assess(inf('i2'), basisEv, allOk({ c1: 'wrong' }), basisIndex);
+  assert.equal(bad.claimsConfirmed, 0);
+  assert.deepEqual(bad.needsYou.map((n) => n.summary), [
+    'I was not confirmed: basis claim c1 was not confirmed.',
+    'Check c1 was not confirmed: the checker marked it wrong.',
+  ]);
+  const data = assess(inf('i1'), basisEv.filter((e) => e.id !== 'n1'), allOk(), basisIndex);
+  assert.equal(data.claimsConfirmed, 0);
+  assert.equal(data.needsYou[0].summary, 'I was not confirmed: basis claim d1 was not confirmed.');
+  const cycle = assess(inf('i3'), basisEv, allOk(), basisIndex);
+  assert.equal(cycle.claimsConfirmed, 0);
+  assert.match(cycle.needsYou[0].summary, /basis claim i\d was not confirmed/);
+  assert.equal(assess(inf('i5'), basisEv, allOk(), basisIndex).claimsConfirmed, 1, 'a shared basis is not a cycle');
+  const own = assess(inf('i1'), basisEv, allOk({ i1: 'unverifiable', c1: 'wrong' }), basisIndex);
+  assert.equal(own.needsYou[0].summary, 'I was not confirmed: the checker marked check i1 unverifiable.');
+  assert.equal(assess(inf('i2'), basisEv, allOk({ c1: 'wrong' })).claimsConfirmed, 1, 'no claims.json: no basis rule');
+});
+
+test('the CLI applies the basis rule from work/claims.json', () => {
+  const runs = mkdtempSync(join(tmpdir(), 'cw-review-'));
+  mkdirSync(join(runs, ID, 'work'), { recursive: true });
+  writeFileSync(join(runs, ID, 'findings.json'), JSON.stringify(inf('i1')));
+  writeFileSync(join(runs, ID, 'evidence.json'), JSON.stringify(basisEv));
+  writeFileSync(join(runs, ID, 'azure-log.json'), JSON.stringify(dry));
+  writeFileSync(join(runs, ID, 'work', 'claims.json'), JSON.stringify(basisIndex));
+  writeFileSync(join(runs, ID, 'work', 'checker-report.md'), 'verdict i1 confirmed\nverdict c1 wrong\nverdict n1 confirmed\n');
+  const r = spawnSync(process.execPath, [new URL('../harness/render-review.mjs', import.meta.url).pathname, '--run', ID],
+    { encoding: 'utf8', env: { ...process.env, WORKFLOW_RUNS_DIR: runs, NO_COLOR: '1' } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^ {2}1 {2}I was not confirmed: basis claim c1 was not confirmed\.$/m);
+  assert.match(r.stdout, /^0 of 1 claim was matched to a saved source and confirmed\.$/m);
+});
+
+test('an unreadable work/claims.json still draws the screen and says bases were not checked', () => {
+  const msg = 'work/claims.json could not be read, so inference bases were not checked.';
+  const a = assess(inf('i2'), basisEv, allOk({ c1: 'wrong' }), false);
+  assert.equal(a.claimsConfirmed, 1);
+  assert.ok(a.needsYou.some((n) => n.summary === msg));
+  const runs = mkdtempSync(join(tmpdir(), 'cw-review-'));
+  mkdirSync(join(runs, ID, 'work'), { recursive: true });
+  writeFileSync(join(runs, ID, 'findings.json'), JSON.stringify(inf('i1')));
+  writeFileSync(join(runs, ID, 'evidence.json'), JSON.stringify(basisEv));
+  writeFileSync(join(runs, ID, 'azure-log.json'), JSON.stringify(dry));
+  writeFileSync(join(runs, ID, 'work', 'claims.json'), '[{ not json');
+  writeFileSync(join(runs, ID, 'work', 'checker-report.md'), 'verdict i1 confirmed\n');
+  const r = spawnSync(process.execPath, [new URL('../harness/render-review.mjs', import.meta.url).pathname, '--run', ID],
+    { encoding: 'utf8', env: { ...process.env, WORKFLOW_RUNS_DIR: runs, NO_COLOR: '1' } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^ {2}1 {2}work\/claims\.json could not be read, so inference bases were not checked\.$/m);
+});

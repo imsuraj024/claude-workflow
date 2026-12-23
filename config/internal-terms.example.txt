@@ -1,0 +1,4 @@
+# Internal names that must never appear in a web search, one per line.
+# Case-insensitive whole words or phrases; blank lines and # comments are ignored.
+Project Falcon
+Contoso Payments

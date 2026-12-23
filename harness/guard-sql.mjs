@@ -1,7 +1,6 @@
 // PreToolUse hook for Bash: a database command must match one of three read-only shapes.
 // Exit 2 blocks the call and shows stderr to Claude; exit 0 lets it through.
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 export const MESSAGE = 'Blocked: database commands must match the read-only shapes in '
@@ -53,4 +52,4 @@ function main() {
   process.exit(0);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main();
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) main();

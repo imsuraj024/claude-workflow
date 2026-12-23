@@ -5,8 +5,11 @@ starts any task from an Azure work item. Claude does the work and saves its
 proof, a harness script records the checks, a read-only agent tries to break
 the result, and the engineer reviews one screen.
 
-Release 1 covers the report and meeting lanes. Research, bug and development
-lanes answer "This lane is not enabled yet."
+Release 1 covers the report, meeting and research lanes. The research lane
+asks clarifying questions first, then researches the web and the allowed
+internal sources, saves every source through the harness, checks every claim
+against its saved source, and ends in a private Google Doc. Bug and
+development lanes answer "This lane is not enabled yet."
 
 ## Requirements
 
@@ -90,14 +93,40 @@ want your definitions on another machine.
    entry on that child task. It is a dry run unless `azure.mode` is `"apply"`
    or `--apply` is passed. Time is Claude's working time only: before each
    question or error stop Claude runs `node harness/run-clock.mjs --run <id>
-   pause --reason <word>` (contract, dictionary, review or stopped) and after
-   it `resume`, and the time between is subtracted. A finished run only
-   resumes with `resume --continue` (`/task continue`). An open pause stops
-   azure-log until the run continues. `/task` runs azure-log with `--finish`
-   at its last step: that sets `finishedAt` in `run.json`, and moves it only
-   for a run continued with `/task continue`. Without `--finish`, as `/log`
-   runs it, azure-log uses the `finishedAt` already set, never writes
-   `run.json`, and stops if the run was never finished.
+   pause --reason <word>` (contract, dictionary, review, stopped or
+   clarity) and after it `resume`, and the time between is subtracted.
+   A finished run only resumes with `resume --continue` (`/task continue`).
+   An open pause stops azure-log until the run continues. `/task` runs
+   azure-log with `--finish` at its last step: that sets `finishedAt` in
+   `run.json`, and moves it only for a run continued with `/task continue`.
+   Without `--finish`, as `/log` runs it, azure-log uses the `finishedAt`
+   already set, never writes `run.json`, and stops if the run was never
+   finished.
+
+## Research lane
+
+`/task` for a research request runs a clarity step (one question at a time;
+the clock pauses with `--reason clarity`; answers in `runs/<id>/clarity.md`),
+then the Contract from `templates/contract.research.md`. Researcher agents
+(one per sub-question) save sources with `harness/save-source.mjs`, the only
+writer of `sources.json` and `work/sources/`, and write
+`work/claims-<subId>.json`. `harness/check-claim.mjs` checks each claim
+(saved source unchanged, quote found, key claims have two independent sources
+or one primary source) and `--done` checks the run as a whole. The checker
+agent reads each source for meaning, the writer uses
+`templates/brief.research.md`, and the lead creates a private Google Doc from
+`packet.md` and records it in `runs/<id>/doc.json`; the review screen shows
+the Doc line. The doc is never shared, moved or trashed by the workflow.
+
+```
+node harness/save-source.mjs --run <run-id> --type web|drive|wiki|workitem|productdoc|code --ref <ref> --title <t> --tier primary|secondary|tertiary [--from <file>]
+node harness/check-claim.mjs --run <run-id> --claim <claimId>
+node harness/check-claim.mjs --run <run-id> --done
+```
+
+`config/internal-terms.txt` is local-only (gitignored; `npm run setup` copies
+`config/internal-terms.example.txt`) and lists internal names the search guard
+must keep out of web queries.
 
 ## Harness
 
@@ -120,6 +149,12 @@ one family, such as `events_*`. The catalog is a map, not the dictionary:
 table, Claude drafts its row from the catalog, checks the proposed key is
 unique, and adds it only when you choose "Add to dictionary". Rerun the
 catalog when tables change.
+
+`harness/guard-search.mjs` is a PreToolUse hook on WebSearch. It blocks a query
+that holds an email, a phone number, a run of six or more digits, a mixed
+letter-and-digit code, or a line of `config/internal-terms.txt` (one internal
+name per line, gitignored; `npm run setup` copies the example).
+`WORKFLOW_INTERNAL_TERMS` overrides that path; the tests use it.
 
 `harness/guard-sql.mjs` is a PreToolUse hook on Bash, registered in
 `.claude/settings.json`. It blocks every psql, bq, sqlcmd, mysql,

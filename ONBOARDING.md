@@ -47,7 +47,7 @@ Top MCP Servers:
 - [ ] Claude Docs — shareable living docs and artifacts. Enabled from claude.ai Connectors.
 
 ### Skills to Know About
-- /task — start any task from an Azure work item: proposes lane and size, shows the contract, then works, checks and logs Claude's working time (waits for you are not counted) on one "Claude: work for #id" Task per work item. `/task continue [run id]` picks up a stopped run.
+- /task — start any task from an Azure work item in the report, meeting or research lane (research asks clarity questions first, checks every claim against a saved source and ends in a private Google Doc): proposes lane and size, shows the contract, then works, checks and logs Claude's working time (waits for you are not counted) on one "Claude: work for #id" Task per work item. `/task continue [run id]` picks up a stopped run.
 - /review — reopen the review screen of the newest finished run (or a given run id) without rerunning anything.
 - /log — show a run's Time Log entry in the Azure form order and what is already updated on Azure; when azure.mode is "apply" it offers to finish logging that is still pending. `/log <run id> commands` shows the raw az commands.
 - /superpowers:brainstorming — talk through a design or plan before building anything.

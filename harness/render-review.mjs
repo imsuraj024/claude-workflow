@@ -25,22 +25,50 @@ export function readVerdicts(text) {
 }
 
 // A number is confirmed only when its check exited 0 and the checker said confirmed.
-export function assess(findings, evidence, verdicts = new Map()) {
+// claimIndex is work/claims.json (null without one); an inference also needs its basis confirmed.
+export function assess(findings, evidence, verdicts = new Map(), claimIndex = null) {
   const byId = new Map();
   for (const e of evidence) if (!byId.has(e.id)) byId.set(e.id, e);
   const numbers = findings.numbers ?? [];
   const needsYou = [...(findings.needsYou ?? [])];
+  const claims = findings.claims ?? [];
   const cited = new Set();
-  let confirmed = 0;
-  for (const n of numbers) {
-    cited.add(n.checkId);
-    const problem = checkProblem(byId.get(n.checkId));
-    const verdict = verdicts.get(n.checkId);
-    if (problem) needsYou.push({ summary: `${n.label} was not confirmed: check ${n.checkId} ${problem}.` });
-    else if (verdict === 'confirmed') confirmed += 1;
-    else if (verdict) needsYou.push({ summary: `${n.label} was not confirmed: the checker marked check ${n.checkId} ${verdict}.` });
-    else needsYou.push({ summary: `${n.label} was not confirmed: no checker verdict for check ${n.checkId}.` });
+  // null: no claims.json (report and meeting runs); anything else not a list: unreadable.
+  if (claimIndex != null && !Array.isArray(claimIndex)) {
+    needsYou.push({ summary: 'work/claims.json could not be read, so inference bases were not checked.' });
   }
+  const index = new Map((Array.isArray(claimIndex) ? claimIndex : []).map((c) => [c.id, c]));
+  const checkOf = (c) => (c.kind === 'data' ? c.checkId : c.id);
+  const ok = (id) => !checkProblem(byId.get(id)) && verdicts.get(id) === 'confirmed';
+  // First basis claim, depth first, that is missing, unconfirmed or in a cycle; null when all hold.
+  const badBasis = (c, path = []) => {
+    if (c?.kind !== 'inference') return null;
+    for (const b of Array.isArray(c.basis) ? c.basis : []) {
+      const bc = index.get(b);
+      if (!bc || b === c.id || path.includes(b) || !ok(checkOf(bc))) return b;
+      const deeper = badBasis(bc, [...path, c.id]);
+      if (deeper) return deeper;
+    }
+    return null;
+  };
+  // Numbers and claims share one rule: check exit 0 and a confirmed verdict.
+  const confirm = (items, basis = () => null) => {
+    let count = 0;
+    for (const n of items) {
+      cited.add(n.checkId);
+      const problem = checkProblem(byId.get(n.checkId));
+      const verdict = verdicts.get(n.checkId);
+      const bad = verdict === 'confirmed' && !problem ? basis(n.checkId) : null;
+      if (problem) needsYou.push({ summary: `${n.label} was not confirmed: check ${n.checkId} ${problem}.` });
+      else if (bad) needsYou.push({ summary: `${n.label} was not confirmed: basis claim ${bad} was not confirmed.` });
+      else if (verdict === 'confirmed') count += 1;
+      else if (verdict) needsYou.push({ summary: `${n.label} was not confirmed: the checker marked check ${n.checkId} ${verdict}.` });
+      else needsYou.push({ summary: `${n.label} was not confirmed: no checker verdict for check ${n.checkId}.` });
+    }
+    return count;
+  };
+  const confirmed = confirm(numbers);
+  const claimsConfirmed = confirm(claims, (id) => badBasis(index.get(id)));
   for (const e of byId.values()) {
     if (cited.has(e.id)) continue;
     const problem = checkProblem(e);
@@ -50,7 +78,7 @@ export function assess(findings, evidence, verdicts = new Map()) {
       needsYou.push({ summary: `Check ${e.id} was not confirmed: the checker marked it ${verdict}.` });
     }
   }
-  return { needsYou, confirmed, total: numbers.length };
+  return { needsYou, confirmed, total: numbers.length, claimsConfirmed, claimsTotal: claims.length };
 }
 
 export function loggedLine(log) {
@@ -60,8 +88,8 @@ export function loggedLine(log) {
   return `Would log  ${log.minutes} min on the child Task of #${log.workItem} (dry run).`;
 }
 
-export function render({ runId, findings, evidence, log, verdicts = new Map(), width = 78, color = false }) {
-  const { needsYou, confirmed, total } = assess(findings, evidence, verdicts);
+export function render({ runId, findings, evidence, log, verdicts = new Map(), claimIndex = null, doc = null, width = 78, color = false }) {
+  const { needsYou, confirmed, total, claimsConfirmed, claimsTotal } = assess(findings, evidence, verdicts, claimIndex);
   const out = [];
   const blank = () => out.push('');
   out.push(...wrap(findings.title || `Run ${runId}`, width));
@@ -78,12 +106,20 @@ export function render({ runId, findings, evidence, log, verdicts = new Map(), w
     });
   }
   blank();
-  const noun = total === 1 ? 'number was' : 'numbers were';
-  out.push(...wrap(`${confirmed} of ${total} ${noun} recomputed from scratch and confirmed.`, width));
-  blank();
+  if (total > 0 || claimsTotal === 0) {
+    const noun = total === 1 ? 'number was' : 'numbers were';
+    out.push(...wrap(`${confirmed} of ${total} ${noun} recomputed from scratch and confirmed.`, width));
+    blank();
+  }
+  if (claimsTotal > 0) {
+    const noun = claimsTotal === 1 ? 'claim was' : 'claims were';
+    out.push(...wrap(`${claimsConfirmed} of ${claimsTotal} ${noun} matched to a saved source and confirmed.`, width));
+    blank();
+  }
   const logged = loggedLine(log);
   const label = logged.slice(0, logged.indexOf('  ') + 2);
   out.push(...wrap(logged.slice(label.length), width, label, ' '.repeat(label.length)));
+  if (doc) out.push(...wrap(doc.url ?? `not created: ${doc.error ?? 'no link was saved'}`, width, 'Doc     ', ' '.repeat(8)));
   out.push(...wrap(`runs/${runId}/packet.md`, width, 'Packet  ', ' '.repeat(8)));
   return out.join('\n') + '\n';
 }
@@ -94,13 +130,16 @@ export function renderRun(runId, { width, color = false } = {}) {
   const findings = readJson(join(dir, 'findings.json'));
   const evidence = readJson(join(dir, 'evidence.json'), []);
   const log = readJson(join(dir, 'azure-log.json'), null);
+  const doc = readJson(join(dir, 'doc.json'), null);
+  let claimIndex;
+  try { claimIndex = readJson(join(dir, 'work', 'claims.json'), null); } catch { claimIndex = false; }
   let report = '';
   try { report = readFileSync(join(dir, 'work', 'checker-report.md'), 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
   const verdicts = readVerdicts(report);
   const w = width ?? config.terminal?.maxColumns ?? 78;
-  const plain = render({ runId, findings, evidence, log, verdicts, width: w, color: false });
+  const plain = render({ runId, findings, evidence, log, verdicts, claimIndex, doc, width: w, color: false });
   writeFileSync(join(dir, 'review.txt'), plain);
-  return color ? render({ runId, findings, evidence, log, verdicts, width: w, color: true }) : plain;
+  return color ? render({ runId, findings, evidence, log, verdicts, claimIndex, doc, width: w, color: true }) : plain;
 }
 
 function main() {
